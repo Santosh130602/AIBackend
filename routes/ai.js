@@ -1,4 +1,3 @@
-// apps/backend/routes/ai.js
 const express = require("express");
 const auth = require("../middleware/auth");
 const Conversation = require("../models/Conversation");
@@ -7,11 +6,8 @@ const Message = require("../models/Message");
 const router = express.Router();
 router.use(auth);
 
-/**
- * TOOL IMPLEMENTATIONS (all write/read through Mongoose)
- */
 
-// createNote: write tool
+
 async function createNoteTool(conversationId, text) {
   const msg = await Message.create({
     conversationId,
@@ -27,7 +23,6 @@ async function createNoteTool(conversationId, text) {
   };
 }
 
-// createTask: write tool
 async function createTaskTool(conversationId, title) {
   const msg = await Message.create({
     conversationId,
@@ -43,7 +38,6 @@ async function createTaskTool(conversationId, title) {
   };
 }
 
-// listNotes: read tool
 async function listNotesTool(conversationId, limit = 20) {
   const notes = await Message.find({ conversationId, toolName: "createNote" }).sort({ createdAt: -1 }).limit(limit);
   return {
@@ -53,7 +47,6 @@ async function listNotesTool(conversationId, limit = 20) {
   };
 }
 
-// getConversationMessages: read tool
 async function getConversationMessages(conversationId) {
   const msgs = await Message.find({ conversationId }).sort({ createdAt: 1 });
   return {
@@ -63,17 +56,13 @@ async function getConversationMessages(conversationId) {
   };
 }
 
-/**
- * MAIN AI ENDPOINT
- * Body: { message, conversationId? }
- */
+
 router.post("/respond", async (req, res) => {
   try {
     const { message, conversationId } = req.body;
     const userId = req.user.userId;
     let convId = conversationId;
 
-    // Create conversation if missing
     if (!convId) {
       const conv = await Conversation.create({
         userId,
@@ -81,20 +70,17 @@ router.post("/respond", async (req, res) => {
       });
       convId = conv._id;
     } else {
-      // verify conversation belongs to user
       const conv = await Conversation.findById(convId);
       if (!conv) return res.status(404).json({ error: "Conversation not found" });
       if (String(conv.userId) !== String(userId)) return res.status(403).json({ error: "Forbidden" });
     }
 
-    // Save user message
     await Message.create({
       conversationId: convId,
       role: "user",
       content: message,
     });
 
-    // Decide tool calls using simple command parsing
     const text = (message || "").trim();
     const lower = text.toLowerCase();
 
@@ -115,7 +101,6 @@ router.post("/respond", async (req, res) => {
       const result = await getConversationMessages(convId);
       responses.push(result);
     } else {
-      // Default assistant reply (simple echo)
       const assistant = await Message.create({
         conversationId: convId,
         role: "assistant",
@@ -124,7 +109,6 @@ router.post("/respond", async (req, res) => {
       responses.push(assistant);
     }
 
-    // Return conversationId and messages (tool objects or saved message docs)
     return res.json({
       conversationId: convId,
       messages: responses,
